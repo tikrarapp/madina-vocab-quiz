@@ -1,8 +1,8 @@
 // Newest version first, saved copy when offline.
-const CACHE = 'madina-quiz-v1';
+const CACHE = 'madina-quiz-v2';
 const FILES = ['./', 'style.css', 'words.js', 'app.js', 'words.csv', 'manifest.webmanifest', 'icon-192.png',
-  'fonts/noto-naskh-arabic-arabic-400-normal.woff2', 'fonts/noto-naskh-arabic-arabic-700-normal.woff2',
-  'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2'];
+  'fonts/noto-naskh-arabic-arabic-500-normal.woff2', 'fonts/inter-latin-400-normal.woff2',
+  'fonts/inter-latin-500-normal.woff2', 'fonts/inter-latin-600-normal.woff2'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('madina-quiz-') && k !== CACHE).map(k => caches.delete(k))))

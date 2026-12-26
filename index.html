@@ -2,82 +2,75 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Madina Book 1 Vocab Quiz</title>
 <meta name="description" content="Arabic vocabulary quiz for Madina Book 1, week by week.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Madina Quiz">
-<meta name="theme-color" content="#1f6f5c">
+<meta name="theme-color" content="#ffffff">
+<script>try{var s=JSON.parse(localStorage.getItem('madina-app-setup'))||{};if(s.theme&&s.theme!=='Auto')document.documentElement.dataset.theme=s.theme.toLowerCase()}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
-  <h1>Madina Book 1 — Vocab Quiz</h1>
-  <p class="sub">Test yourself on your weekly word lists.<br><span class="draft">Rough draft · pending teacher review</span></p>
 
-  <!-- setup -->
-  <div id="setup" class="card">
-    <div class="group">
-      <p class="lbl">Words</p>
-      <div class="chips" id="sources"></div>
-    </div>
-    <div class="group" id="weeksGroup">
-      <p class="lbl">Weeks</p>
-      <div class="chips" id="weeks"></div>
-    </div>
-    <div class="group">
-      <p class="lbl">Question type</p>
-      <div class="chips" id="modes"></div>
-    </div>
-    <div class="group">
-      <p class="lbl">How many</p>
-      <div class="chips" id="counts"></div>
-    </div>
-    <button class="btn" id="start">Start</button>
-    <p class="hint" id="poolInfo"></p>
-    <div class="links"><button class="link" id="browseBtn">Browse all words &amp; flag the ones you don't know</button></div>
+<main id="home" class="screen">
+  <div class="bar"><b>Madina Book 1</b><button class="icon end" id="openSettings" aria-label="Settings"><svg><use href="#i-set"/></svg></button></div>
+  <div class="hero">
+    <h1 id="homeTitle" tabindex="-1">&nbsp;</h1>
+    <p id="homeSub" class="mute">Loading words…</p>
+    <button class="btn" id="start" disabled>Start</button>
   </div>
+  <nav>
+    <button class="row" id="openFlagged"><span>Flagged words</span><i id="nFlagged"></i><svg><use href="#i-next"/></svg></button>
+    <button class="row" id="openAll"><span>All words</span><i id="nAll"></i><svg><use href="#i-next"/></svg></button>
+  </nav>
+  <p class="draft mute">Rough draft · pending teacher review</p>
+</main>
 
-  <!-- browse -->
-  <div id="browse" class="card hidden">
-    <div class="toolbar">
-      <button class="btn ghost" id="browseBack">Back</button>
-      <button class="btn" id="browseQuiz">Quiz flagged words</button>
-    </div>
-    <p class="lbl" id="browseLbl"></p>
-    <div id="blist"></div>
-    <p class="sync">Your flags are saved in this browser, on this device only.</p>
-  </div>
+<main id="settings" class="screen" hidden>
+  <div class="bar"><h1 class="small" tabindex="-1">Settings</h1><button class="text" data-home>Done</button></div>
+  <section><h2>Weeks <span class="mute" id="weekCount"></span></h2><div id="setWeeks" class="weeks"></div></section>
+  <section><h2>Questions</h2><div class="seg" data-set="count"></div></section>
+  <section><h2>Type</h2><div id="setMode" class="picks"></div></section>
+  <section><h2>Related words after answering</h2><div class="seg" data-set="related"></div></section>
+  <section><h2>Arabic size</h2><div class="seg" data-set="size"></div></section>
+  <section><h2>Appearance</h2><div class="seg" data-set="theme"></div></section>
+</main>
 
-  <!-- question -->
-  <div id="quiz" class="card hidden">
-    <div class="top"><span id="qnum"></span><span id="qscore"></span></div>
-    <div class="bar"><i id="prog"></i></div>
-    <div class="qhead"><div class="q-kind" id="qkind" style="margin:0"></div><button class="flag" id="qflag"></button></div>
-    <div class="prompt" id="prompt"></div>
-    <div class="opts" id="opts"></div>
-    <div class="fb" id="fb"></div>
-    <button class="btn next hidden" id="next">Next</button>
-    <p class="hint keys">Keys 1–4 to answer · Enter for next</p>
-  </div>
+<main id="list" class="screen" hidden>
+  <div class="bar"><button class="icon start" data-home aria-label="Back"><svg><use href="#i-back"/></svg></button></div>
+  <h1 id="listTitle" tabindex="-1"></h1>
+  <div id="listBody"></div>
+  <div class="foot" id="listFoot"><button class="btn" id="quizFlagged"></button></div>
+</main>
 
-  <!-- results -->
-  <div id="results" class="card hidden">
-    <div class="score"><div class="big" id="pct"></div><div id="raw" style="color:var(--mute)"></div></div>
-    <p class="lbl" id="missedLbl">Words to review</p>
-    <ul class="missed" id="missed"></ul>
-    <button class="btn ghost hidden" id="flagAll" style="margin-bottom:10px">Flag all missed words</button>
-    <div class="row">
-      <button class="btn" id="retry">Retry missed</button>
-      <button class="btn ghost" id="again">New quiz</button>
-    </div>
-  </div>
-  <p class="sync" id="status" role="status">Loading words…</p>
-</div>
+<main id="quiz" class="screen" hidden>
+  <div class="bar"><button class="icon start" data-home aria-label="End quiz"><svg><use href="#i-x"/></svg></button>
+    <div class="progress" id="progress" role="img"><div></div></div>
+    <button class="icon end" id="flag"><svg><use href="#i-flag"/></svg></button></div>
+  <div class="ask"><h1 id="prompt" tabindex="-1"></h1><div id="info" class="mute" aria-live="polite"></div></div>
+  <div id="opts"></div>
+  <div class="slot"><button class="btn" id="next" hidden></button></div>
+</main>
 
+<main id="results" class="screen" hidden>
+  <div class="bar"><button class="icon start" data-home aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <h1 id="score" class="big" tabindex="-1"></h1>
+  <div class="bar listhead" id="reviewHead"><span class="mute">To review</span><button class="text" id="flagAll">Flag all</button></div>
+  <div id="missed"></div>
+  <div class="foot"><button class="btn" id="retry"></button><button class="btn quiet" id="again">New quiz</button></div>
+</main>
 
+<svg hidden>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></symbol>
+</svg>
 <script src="words.js"></script>
 <script src="app.js"></script>
 </body>

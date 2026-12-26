@@ -2,90 +2,133 @@
 const { letters, parseWords, findWord, clash } = window.Words;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = n => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const arab = s => `<span class="ar" lang="ar">${esc(s)}</span>`;
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('madina-app-' + k)); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem('madina-app-' + k, JSON.stringify(v)); } catch (e) {} }
 };
 
-const MODES = [['ar2en', 'Arabic → English'], ['en2ar', 'English → Arabic'], ['plural', 'Plurals'], ['mixed', 'Mixed']];
-const COUNTS = [10, 20, 40, 'All'];
-const FLAG_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13M3 2.5h8.5l-1.8 3 1.8 3H3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const MODES = [['mixed', 'Mixed'], ['ar2en', 'Arabic → English'], ['en2ar', 'English → Arabic'], ['plural', 'Plurals']];
+const CHOICES = { count: [10, 20, 40, 'All'], related: ['Show', 'Hide'], size: ['Small', 'Medium', 'Large'], theme: ['Auto', 'Light', 'Dark'] };
 
 let DATA = [], weeks = [];
 // weeks: null means "all", so a new week joins automatically
-const setup = Object.assign({ weeks: null, mode: 'mixed', count: 20, source: 'weeks' }, store.get('setup'));
+const setup = Object.assign({ weeks: null, mode: 'mixed', count: 20, related: 'Show', size: 'Medium', theme: 'Auto' }, store.get('setup'));
 let saved = store.get('flags') || [];        // [{w, ar, en}] as they were when flagged
 let flags = new Map();                       // current word -> saved entry
-const visible = id => !$(id).classList.contains('hidden');
+
+// ---- screens. The phone's back button always returns home.
+const SCREENS = ['home', 'settings', 'list', 'quiz', 'results'];
+let screen = 'home';
+function show(id) {
+  if (screen === 'home' && id !== 'home') history.pushState({ in: 1 }, '');
+  screen = id;
+  SCREENS.forEach(x => $(x).hidden = x !== id);
+  if (id === 'home') renderHome();
+  window.scrollTo(0, 0);
+  const h = $(id).querySelector('h1'); if (h) h.focus({ preventScroll: true });
+}
+window.addEventListener('popstate', () => { if (screen !== 'home') show('home'); });
+document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => history.back());
 
 // ---- words
-function useData(d) {
-  DATA = d;
-  weeks = [...new Set(d.map(x => x.w))].sort((a, b) => a - b);
-  flags = new Map();
-  for (const f of saved) { const hit = findWord(d, f); if (hit) { flags.set(hit, f); Object.assign(f, { w: hit.w, ar: hit.ar, en: hit.en || f.en }); } }
-  store.set('flags', saved);
-  if (visible('setup')) renderSetup();
-  if (visible('browse')) renderBrowse();
-}
-const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 async function load() {
   try {
     const r = await fetch('words.csv');
     if (!r.ok) throw new Error(r.status);
-    useData(parseWords(await r.text()));
-    $('status').textContent = `${plural(DATA.length, 'word')}, ${plural(weeks.length, 'week')}`;
-  } catch (e) { $('status').textContent = "Couldn't load the words. Check your connection and reload the page."; }
+    DATA = parseWords(await r.text());
+    weeks = [...new Set(DATA.map(x => x.w))].sort((a, b) => a - b);
+    for (const f of saved) { const hit = findWord(DATA, f); if (hit) { flags.set(hit, f); Object.assign(f, { w: hit.w, ar: hit.ar, en: hit.en || f.en }); } }
+    store.set('flags', saved);
+    renderHome();
+  } catch (e) { $('homeTitle').textContent = 'No words'; $('homeSub').textContent = "Couldn't load the words. Check your connection and reload."; }
+}
+const flagged = () => DATA.filter(d => flags.has(d));
+const usable = list => list.filter(d => setup.mode === 'plural' ? d.pl : d.en);
+const chosen = () => { const s = (setup.weeks || weeks).filter(w => weeks.includes(w)); return s.length ? s : weeks; };
+const weekPool = () => usable(DATA.filter(d => chosen().includes(d.w)));
+const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
+
+function weekTitle() {
+  const s = chosen().slice().sort((a, b) => a - b);
+  if (s.length === weeks.length) return 'All weeks';
+  if (s.length === 1) return 'Week ' + s[0];
+  if (s.length > 2 && s[s.length - 1] - s[0] === s.length - 1) return `Weeks ${s[0]}–${s[s.length - 1]}`;
+  return s.length < 4 ? 'Weeks ' + s.join(', ') : s.length + ' weeks';
+}
+function renderHome() {
+  if (!DATA.length) return;
+  const n = weekPool().length, q = setup.count === 'All' ? n : Math.min(n, setup.count);
+  $('homeTitle').textContent = weekTitle();
+  $('homeSub').textContent = n ? `${plural(q, 'question')} · ${MODES.find(m => m[0] === setup.mode)[1]}` : 'No plurals listed for these words yet';
+  $('start').disabled = !n;
+  $('nFlagged').textContent = flags.size; $('nAll').textContent = DATA.length;
 }
 
 // ---- flags
-const isFlagged = d => flags.has(d);
 function setFlag(d, on) {
-  if (on === isFlagged(d)) return;
+  if (on === flags.has(d)) return;
   if (on) { const f = { w: d.w, ar: d.ar, en: d.en }; flags.set(d, f); saved.push(f); }
   else { const f = flags.get(d); flags.delete(d); saved = saved.filter(x => x !== f); }
   store.set('flags', saved);
 }
 function paintFlag(b, d) {
-  const on = isFlagged(d);
-  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-  if (b.id === 'qflag') b.innerHTML = FLAG_SVG + (on ? 'Flagged' : 'Flag word');
+  const on = flags.has(d);
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', 'Flag ' + (b.id ? 'this word' : d.en || d.ar));
+}
+const wordList = ds => `<ul class="words">${ds.map(d => `<li><span>${esc(d.en || 'No meaning yet')}</span>${arab(d.ar)}<button class="icon ${flags.has(d) ? 'on' : ''}" data-k="${DATA.indexOf(d)}" aria-pressed="${flags.has(d)}" aria-label="Flag ${esc(d.en || d.ar)}">${icon('flag')}</button></li>`).join('')}</ul>`;
+function onFlagTap(id, after) {
+  $(id).onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const d = DATA[+b.dataset.k]; setFlag(d, !flags.has(d)); paintFlag(b, d); after(); };
 }
 
-// ---- setup screen
-const chosen = () => setup.weeks ? setup.weeks.filter(w => weeks.includes(w)) : weeks;
-function poolFor(m, src = setup.source) {
-  const w = chosen();
-  const p = src === 'flagged' ? DATA.filter(isFlagged) : DATA.filter(d => (w.length ? w : weeks).includes(d.w));
-  return p.filter(d => m === 'plural' ? d.pl : d.en);
+// ---- settings
+function applyLook() {
+  const r = document.documentElement;
+  if (setup.theme === 'Auto') delete r.dataset.theme; else r.dataset.theme = setup.theme.toLowerCase();
+  r.style.setProperty('--ar', { Small: .85, Medium: 1, Large: 1.2 }[setup.size] || 1);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
 }
-const chip = (attr, val, label, on, n) => `<button class="chip ${on ? 'on' : ''}" aria-pressed="${!!on}" data-${attr}="${val}">${label}${n === undefined ? '' : `<small>${n}</small>`}</button>`;
-function renderSetup() {
-  const sel = chosen(), all = !setup.weeks || !sel.length || sel.length === weeks.length, fl = setup.source === 'flagged';
-  $('sources').innerHTML = chip('s', 'weeks', 'By week', !fl) + chip('s', 'flagged', 'Flagged only', fl, flags.size);
-  $('weeksGroup').classList.toggle('hidden', fl);
-  $('weeks').innerHTML = chip('w', 'all', 'All', all) + weeks.map(w => chip('w', w, 'Week ' + w, !all && sel.includes(w), DATA.filter(d => d.w === w).length)).join('');
-  $('modes').innerHTML = MODES.map(([id, name]) => chip('m', id, name, id === setup.mode)).join('');
-  $('counts').innerHTML = COUNTS.map(c => chip('c', c, c, c === setup.count)).join('');
-  const n = poolFor(setup.mode).length;
-  $('start').disabled = !n;
-  $('poolInfo').textContent = !DATA.length ? '' : n ? plural(n, 'word') + ' available'
-    : fl ? (flags.size ? 'None of your flagged words work with this question type. Pick another type.' : 'No flagged words yet. Flag words during a quiz, or browse the list below.')
-    : 'No words with plurals in these weeks. Pick other weeks or another type.';
+const option = (v, label, on, extra = '') => `<button data-v="${v}" aria-pressed="${on}">${label}${extra}</button>`;
+function renderSettings() {
+  const s = chosen(), all = s.length === weeks.length;
+  $('weekCount').textContent = plural(DATA.filter(d => s.includes(d.w)).length, 'word');
+  $('setWeeks').innerHTML = option('all', 'All', all) + weeks.map(w => `<button data-v="${w}" aria-label="Week ${w}" aria-pressed="${!all && s.includes(w)}">${w}</button>`).join('');
+  $('setMode').innerHTML = MODES.map(([id, name]) => option(id, `<span>${name}</span>`, id === setup.mode, icon('check'))).join('');
+  document.querySelectorAll('[data-set]').forEach(el => el.innerHTML = CHOICES[el.dataset.set].map(c => option(c, c, c === setup[el.dataset.set])).join(''));
 }
-function onChip(id, attr, fn) {
-  $(id).onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset[attr]; fn(v); store.set('setup', setup); renderSetup(); const f = $(id).querySelector(`[data-${attr}="${v}"]`); if (f) f.focus({ preventScroll: true }); };
-}
-onChip('sources', 's', v => setup.source = v);
-onChip('modes', 'm', v => setup.mode = v);
-onChip('counts', 'c', v => setup.count = v === 'All' ? v : +v);
-onChip('weeks', 'w', v => {
-  if (v === 'all') { setup.weeks = null; return; }
-  const n = +v, cur = setup.weeks ? chosen() : [];
-  const next = cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n];
-  setup.weeks = next.length && next.length < weeks.length ? next : null;
+$('settings').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  const box = b.parentElement, v = b.dataset.v;
+  if (box.id === 'setMode') setup.mode = v;
+  else if (box.id === 'setWeeks') {
+    const n = +v, cur = chosen().length === weeks.length ? [] : chosen();
+    const next = v === 'all' ? [] : cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n];
+    setup.weeks = next.length && next.length < weeks.length ? next : null;
+  } else setup[box.dataset.set] = CHOICES[box.dataset.set].find(c => String(c) === v);
+  store.set('setup', setup); applyLook(); renderSettings();
+  box.querySelector(`[data-v="${v}"]`).focus({ preventScroll: true });
 });
+$('openSettings').onclick = () => { renderSettings(); show('settings'); };
+
+// ---- word lists
+function flaggedFoot() {
+  const n = usable(flagged()).length;
+  $('listFoot').hidden = !flags.size;
+  $('quizFlagged').disabled = !n;
+  $('quizFlagged').textContent = n ? `Quiz these ${n}` : 'No plurals listed for these words';
+}
+$('openFlagged').onclick = () => {
+  $('listTitle').textContent = 'Flagged';
+  $('listBody').innerHTML = flags.size ? wordList(flagged()) : '<p class="mute">Nothing flagged yet. Tap the flag during a quiz, or beside any word in All words.</p>';
+  onFlagTap('listBody', flaggedFoot); flaggedFoot(); show('list');
+};
+$('openAll').onclick = () => {
+  $('listTitle').textContent = 'All words';
+  $('listBody').innerHTML = weeks.map(w => `<h2>Week ${w}</h2>${wordList(DATA.filter(d => d.w === w))}`).join('');
+  onFlagTap('listBody', () => {}); $('listFoot').hidden = true; show('list');
+};
 
 // ---- questions
 function distractors(item, field) {
@@ -102,92 +145,79 @@ function distractors(item, field) {
 function makeQ(item) {
   let m = setup.mode;
   if (m === 'mixed') m = item.pl && Math.random() < 0.2 ? 'plural' : Math.random() < 0.5 ? 'ar2en' : 'en2ar';
-  if (m === 'plural' && !item.pl) m = 'ar2en';
   const field = { ar2en: 'en', en2ar: 'ar', plural: 'pl' }[m];
-  return {
-    item, ans: item[field], arabic: m !== 'ar2en',
-    prompt: m === 'en2ar' ? `<div class="en">${esc(item.en)}</div>` : `<div class="ar" lang="ar">${esc(item.ar)}</div>`,
-    kind: m === 'ar2en' ? 'What does this mean?' : m === 'en2ar' ? 'Which Arabic word is this?' : `What is the plural?${item.en ? ` (${item.en})` : ''}`,
-    opts: shuffle([item[field], ...distractors(item, field)])
-  };
+  return { item, m, ans: item[field], opts: shuffle([item[field], ...distractors(item, field)]) };
 }
 
 // ---- quiz
-let qs = [], qi = 0, right = 0, missed = [], answered = false;
-function show(id) { ['setup', 'browse', 'quiz', 'results'].forEach(x => $(x).classList.toggle('hidden', x !== id)); window.scrollTo(0, 0); }
-function home() {
-  show('setup');
-  renderSetup();
-}
-function start(items, count = setup.count) {
+let qs = [], qi = 0, right = 0, missed = [], answered = false, lastPool = weekPool;
+function start(items, count) {
   if (!items.length) return;
   qs = shuffle(items).slice(0, count === 'All' ? items.length : count).map(makeQ);
   qi = right = 0; missed = []; show('quiz'); renderQ();
 }
-function renderQ() {
-  const q = qs[qi]; answered = false;
-  $('qnum').textContent = `Question ${qi + 1} of ${qs.length}`;
-  $('qscore').textContent = `${right} correct`;
-  $('prog').style.width = `${qi / qs.length * 100}%`;
-  $('qkind').textContent = q.kind; $('prompt').innerHTML = q.prompt;
-  $('opts').innerHTML = q.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="k">${i + 1}</span><span class="t ${q.arabic ? 'ar' : ''}">${esc(o)}</span></button>`).join('');
-  $('fb').className = 'fb'; $('next').classList.add('hidden');
-  paintFlag($('qflag'), q.item);
+// shrink long words and phrases until they fit on at most two lines
+function fitPrompt(arabic) {
+  const p = $('prompt'), scale = arabic ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ar')) || 1 : 1;
+  const lh = arabic ? 1.7 : 1.1;
+  for (let s = (arabic ? 84 : 44) * scale; s >= 24; s -= 4) {
+    p.style.fontSize = s + 'px';
+    if (p.scrollWidth <= p.parentElement.clientWidth && p.offsetHeight <= s * lh * (s > 48 ? 1.2 : 2.2)) break;
+  }
 }
-const relHTML = r => { const m = r.match(/^(.*?)\s*\((.*)\)$/); return m ? `<span class="ar">${esc(m[1])}</span> (${esc(m[2])})` : `<bdi>${esc(r)}</bdi>`; };
+function renderQ() {
+  const q = qs[qi], arabic = q.m !== 'en2ar', p = $('prompt'); answered = false;
+  $('progress').setAttribute('aria-label', `Question ${qi + 1} of ${qs.length}`);
+  $('progress').firstElementChild.style.width = `${qi / qs.length * 100}%`;
+  p.className = arabic ? 'ar' : ''; p.lang = arabic ? 'ar' : 'en'; p.textContent = arabic ? q.item.ar : q.item.en;
+  $('info').innerHTML = q.m === 'plural' ? '<span>Choose the plural</span>' : '';
+  $('opts').innerHTML = q.opts.map(o => `<button class="opt">${q.m === 'ar2en' ? `<span>${esc(o)}</span>` : arab(o)}</button>`).join('');
+  $('next').hidden = true; paintFlag($('flag'), q.item); fitPrompt(arabic);
+  window.scrollTo(0, 0);
+}
+const related = r => { const m = r.match(/^(.*?)\s*\((.*)\)$/); return `<span>${m ? `${arab(m[1])} ${esc(m[2])}` : `<bdi>${esc(r)}</bdi>`}</span>`; };
 function answer(i) {
   const q = qs[qi]; if (answered || !q || i >= q.opts.length) return;
   answered = true;
-  const ok = q.opts[i] === q.ans, it = q.item;
-  [...$('opts').children].forEach((b, j) => { b.disabled = true; if (q.opts[j] === q.ans) b.classList.add('ok'); else if (j === i) b.classList.add('bad'); });
+  const it = q.item, ok = q.opts[i] === q.ans;
+  [...$('opts').children].forEach((b, j) => {
+    b.disabled = true;
+    const good = q.opts[j] === q.ans; if (!good && j !== i) return;
+    b.classList.add(good ? 'ok' : 'no'); b.insertAdjacentHTML('beforeend', icon(good ? 'check' : 'x') );
+    b.setAttribute('aria-label', `${q.opts[j]}, ${good ? 'correct answer' : 'your answer, wrong'}`);
+  });
   if (ok) right++; else missed.push(it);
-  const big = s => `<span class="ar" style="font-size:20px">${esc(s)}</span>`;
-  $('fb').innerHTML = `<b class="${ok ? 'ok' : 'bad'}">${ok ? 'Correct!' : 'Not quite.'}</b> ${big(it.ar)}${it.pl ? ` · pl. ${big(it.pl)}` : ''}${it.en ? ' · ' + esc(it.en) : ''} <span style="color:var(--mute)">(Week ${it.w})</span>` +
-    (it.rel.length ? `<div class="rel">Related: ${it.rel.map(relHTML).join(' · ')}</div>` : '');
-  $('fb').className = 'fb show';
-  $('qscore').textContent = `${right} correct`;
+  $('info').innerHTML = (q.m === 'plural' ? `<span>${esc(it.en)}</span>` : it.pl ? `<span>plural ${arab(it.pl)}</span>` : '') +
+    (setup.related === 'Show' && it.rel.length ? `<span class="rel">${it.rel.map(related).join('')}</span>` : '');
+  $('progress').firstElementChild.style.width = `${(qi + 1) / qs.length * 100}%`;
   $('next').textContent = qi === qs.length - 1 ? 'See results' : 'Next';
-  $('next').classList.remove('hidden');
-  $('next').scrollIntoView({ block: 'nearest' });
+  $('next').hidden = false; $('next').focus({ preventScroll: true }); $('next').scrollIntoView({ block: 'nearest' });
 }
-function next() { if (!answered) return; answered = false; qi++; qi < qs.length ? renderQ() : results(); }
-$('opts').onclick = e => { const b = e.target.closest('.opt'); if (b) answer(+b.dataset.i); };
+function next() { if (!answered) return; answered = false; if (++qi < qs.length) renderQ(); else results(); }
+$('opts').onclick = e => { const b = e.target.closest('.opt'); if (b) answer([...$('opts').children].indexOf(b)); };
 $('next').onclick = next;
-$('qflag').onclick = () => { const d = qs[qi].item; setFlag(d, !isFlagged(d)); paintFlag($('qflag'), d); };
-document.addEventListener('keydown', e => {
-  if (!visible('quiz')) return;
-  if (/^[1-4]$/.test(e.key)) answer(+e.key - 1);
-  else if (e.key === 'Enter' && answered) { e.preventDefault(); next(); }
-});
+$('flag').onclick = () => { const d = qs[qi].item; setFlag(d, !flags.has(d)); paintFlag($('flag'), d); };
+document.addEventListener('keydown', e => { if (screen === 'quiz' && /^[1-4]$/.test(e.key)) answer(+e.key - 1); });
+$('start').onclick = () => { lastPool = weekPool; start(weekPool(), setup.count); };
+$('quizFlagged').onclick = () => { lastPool = () => usable(flagged()); start(lastPool(), 'All'); };
 
-// ---- word lists (results and browse)
-const row = d => `<li><span>${d.en ? esc(d.en) : '<i>meaning missing</i>'} <span class="wk">· Week ${d.w}</span></span><span><span class="ar" lang="ar">${esc(d.ar)}</span><button class="flag ic ${isFlagged(d) ? 'on' : ''}" data-k="${DATA.indexOf(d)}" aria-pressed="${isFlagged(d)}" aria-label="Flag ${esc(d.en || d.ar)}">${FLAG_SVG}</button></span></li>`;
-function onFlagTap(id, after) {
-  $(id).onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const d = DATA[+b.dataset.k]; setFlag(d, !isFlagged(d)); paintFlag(b, d); after(); };
-}
+// ---- results
+const flagAllState = () => $('flagAll').hidden = missed.every(d => flags.has(d));
 function results() {
   show('results');
-  $('pct').textContent = Math.round(right / qs.length * 100) + '%';
-  $('raw').textContent = `${right} of ${qs.length} correct`;
-  $('missedLbl').textContent = missed.length ? `Words to review (${missed.length})` : 'No mistakes. Excellent!';
-  $('retry').classList.toggle('hidden', !missed.length);
-  $('missed').innerHTML = missed.map(row).join('');
-  toggleFlagAll();
+  $('score').textContent = `${right} of ${qs.length}`;
+  $('reviewHead').hidden = $('retry').hidden = !missed.length;
+  $('retry').textContent = missed.length === 1 ? 'Retry this word' : `Retry these ${missed.length}`;
+  $('again').classList.toggle('quiet', !!missed.length);
+  $('missed').innerHTML = missed.length ? wordList(missed) : '<p class="mute">Nothing to review.</p>';
+  flagAllState();
 }
-const toggleFlagAll = () => $('flagAll').classList.toggle('hidden', missed.every(isFlagged));
-onFlagTap('missed', toggleFlagAll);
-$('flagAll').onclick = () => { missed.forEach(d => setFlag(d, true)); $('missed').innerHTML = missed.map(row).join(''); toggleFlagAll(); };
+onFlagTap('missed', flagAllState);
+$('flagAll').onclick = () => { missed.forEach(d => setFlag(d, true)); $('missed').innerHTML = wordList(missed); flagAllState(); };
 $('retry').onclick = () => start([...missed], 'All');
-$('again').onclick = home;
-$('start').onclick = () => start(poolFor(setup.mode));
+$('again').onclick = () => { const p = lastPool(); if (p.length) start(p, lastPool === weekPool ? setup.count : 'All'); else history.back(); };
 
-function browseHead() { $('browseLbl').textContent = `${flags.size} flagged · tap the flag beside any word you don't know`; $('browseQuiz').disabled = !flags.size; }
-function renderBrowse() { browseHead(); $('blist').innerHTML = weeks.map(w => `<div class="wkh">Week ${w}</div><ul class="missed blist">${DATA.filter(d => d.w === w).map(row).join('')}</ul>`).join(''); }
-onFlagTap('blist', browseHead);
-$('browseBtn').onclick = () => { show('browse'); renderBrowse(); };
-$('browseBack').onclick = home;
-$('browseQuiz').onclick = () => { setup.source = 'flagged'; if (!poolFor(setup.mode).length) setup.mode = 'mixed'; store.set('setup', setup); start(poolFor(setup.mode)); };
-
-renderSetup();
+applyLook();
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', applyLook);
 load();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
