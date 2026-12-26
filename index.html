@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madina Book 1 Vocab Quiz</title>
+<meta name="description" content="Arabic vocabulary quiz for Madina Book 1, week by week.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Madina Quiz">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Madina Book 1 — Vocab Quiz</h1>
+  <p class="sub">Test yourself on your weekly word lists.<br><span class="draft">Rough draft · pending teacher review</span></p>
+
+  <!-- setup -->
+  <div id="setup" class="card">
+    <div class="group">
+      <p class="lbl">Words</p>
+      <div class="chips" id="sources"></div>
+    </div>
+    <div class="group" id="weeksGroup">
+      <p class="lbl">Weeks</p>
+      <div class="chips" id="weeks"></div>
+    </div>
+    <div class="group">
+      <p class="lbl">Question type</p>
+      <div class="chips" id="modes"></div>
+    </div>
+    <div class="group">
+      <p class="lbl">How many</p>
+      <div class="chips" id="counts"></div>
+    </div>
+    <button class="btn" id="start">Start</button>
+    <p class="hint" id="poolInfo"></p>
+    <div class="links"><button class="link" id="browseBtn">Browse all words &amp; flag the ones you don't know</button></div>
+  </div>
+
+  <!-- browse -->
+  <div id="browse" class="card hidden">
+    <div class="toolbar">
+      <button class="btn ghost" id="browseBack">Back</button>
+      <button class="btn" id="browseQuiz">Quiz flagged words</button>
+    </div>
+    <p class="lbl" id="browseLbl"></p>
+    <div id="blist"></div>
+    <p class="sync">Your flags are saved in this browser, on this device only.</p>
+  </div>
+
+  <!-- question -->
+  <div id="quiz" class="card hidden">
+    <div class="top"><span id="qnum"></span><span id="qscore"></span></div>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="qhead"><div class="q-kind" id="qkind" style="margin:0"></div><button class="flag" id="qflag"></button></div>
+    <div class="prompt" id="prompt"></div>
+    <div class="opts" id="opts"></div>
+    <div class="fb" id="fb"></div>
+    <button class="btn next hidden" id="next">Next</button>
+    <p class="hint keys">Keys 1–4 to answer · Enter for next</p>
+  </div>
+
+  <!-- results -->
+  <div id="results" class="card hidden">
+    <div class="score"><div class="big" id="pct"></div><div id="raw" style="color:var(--mute)"></div></div>
+    <p class="lbl" id="missedLbl">Words to review</p>
+    <ul class="missed" id="missed"></ul>
+    <button class="btn ghost hidden" id="flagAll" style="margin-bottom:10px">Flag all missed words</button>
+    <div class="row">
+      <button class="btn" id="retry">Retry missed</button>
+      <button class="btn ghost" id="again">New quiz</button>
+    </div>
+  </div>
+  <p class="sync" id="status" role="status">Loading words…</p>
+</div>
+
+
+<script src="words.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
