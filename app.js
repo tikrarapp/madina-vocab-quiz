@@ -1,8 +1,4 @@
-// The word list lives in this Google Sheet. Edit the sheet and the quiz updates by itself.
-const SHEET = 'https://docs.google.com/spreadsheets/d/1MTDiQnSWXxZv_gzTpFI0YbKqAL2aJ7Jqmgc1oRSAnno';
-const GID = '0';
-const SOURCES = [`${SHEET}/export?format=csv&gid=${GID}`, `${SHEET}/gviz/tq?tqx=out:csv&gid=${GID}`];
-
+// The word list is words.csv, in this folder. The quiz shows exactly what is in that file.
 const { letters, parseWords, findWord, clash } = window.Words;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,7 +12,7 @@ const MODES = [['ar2en', 'Arabic → English'], ['en2ar', 'English → Arabic'],
 const COUNTS = [10, 20, 40, 'All'];
 const FLAG_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13M3 2.5h8.5l-1.8 3 1.8 3H3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 
-let DATA = [], weeks = [], pending = null;
+let DATA = [], weeks = [];
 // weeks: null means "all", so a new week joins automatically
 const setup = Object.assign({ weeks: null, mode: 'mixed', count: 20, source: 'weeks' }, store.get('setup'));
 let saved = store.get('flags') || [];        // [{w, ar, en}] as they were when flagged
@@ -33,30 +29,14 @@ function useData(d) {
   if (visible('setup')) renderSetup();
   if (visible('browse')) renderBrowse();
 }
-async function fetchText(url) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
-  try { const r = await fetch(url, { signal: c.signal, credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return await r.text(); }
-  finally { clearTimeout(t); }
-}
 const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
-function describe(when) { $('status').textContent = `${plural(DATA.length, 'word')}, ${plural(weeks.length, 'week')}. ${when}`; }
 async function load() {
-  const cached = store.get('csv');
-  if (cached) { useData(parseWords(cached)); describe('Checking for new words…'); }
-  for (const url of SOURCES) {
-    try {
-      const text = await fetchText(url), d = parseWords(text);
-      // a sign-in page or a half-cleared sheet must never replace a good list
-      if (d.length < 20 || d.length < DATA.length / 2) continue;
-      store.set('csv', text);
-      if (visible('quiz') || visible('results')) pending = d; else { useData(d); }
-      if (!pending) describe('Up to date with the sheet.');
-      return;
-    } catch (e) {}
-  }
-  if (!DATA.length) { try { useData(parseWords(await fetchText('words.csv'))); } catch (e) {} }
-  if (DATA.length) describe("Couldn't reach the sheet, so this is the last saved list.");
-  else { $('status').textContent = "Couldn't load the words. Check your connection and reload the page."; $('poolInfo').textContent = ''; }
+  try {
+    const r = await fetch('words.csv');
+    if (!r.ok) throw new Error(r.status);
+    useData(parseWords(await r.text()));
+    $('status').textContent = `${plural(DATA.length, 'word')}, ${plural(weeks.length, 'week')}`;
+  } catch (e) { $('status').textContent = "Couldn't load the words. Check your connection and reload the page."; }
 }
 
 // ---- flags
@@ -137,7 +117,6 @@ let qs = [], qi = 0, right = 0, missed = [], answered = false;
 function show(id) { ['setup', 'browse', 'quiz', 'results'].forEach(x => $(x).classList.toggle('hidden', x !== id)); window.scrollTo(0, 0); }
 function home() {
   show('setup');
-  if (pending) { const d = pending; pending = null; useData(d); describe('Up to date with the sheet.'); }
   renderSetup();
 }
 function start(items, count = setup.count) {
@@ -182,7 +161,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ---- word lists (results and browse)
-const row = d => `<li><span>${d.en ? esc(d.en) : '<i>meaning missing in the sheet</i>'} <span class="wk">· Week ${d.w}</span></span><span><span class="ar" lang="ar">${esc(d.ar)}</span><button class="flag ic ${isFlagged(d) ? 'on' : ''}" data-k="${DATA.indexOf(d)}" aria-pressed="${isFlagged(d)}" aria-label="Flag ${esc(d.en || d.ar)}">${FLAG_SVG}</button></span></li>`;
+const row = d => `<li><span>${d.en ? esc(d.en) : '<i>meaning missing</i>'} <span class="wk">· Week ${d.w}</span></span><span><span class="ar" lang="ar">${esc(d.ar)}</span><button class="flag ic ${isFlagged(d) ? 'on' : ''}" data-k="${DATA.indexOf(d)}" aria-pressed="${isFlagged(d)}" aria-label="Flag ${esc(d.en || d.ar)}">${FLAG_SVG}</button></span></li>`;
 function onFlagTap(id, after) {
   $(id).onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const d = DATA[+b.dataset.k]; setFlag(d, !isFlagged(d)); paintFlag(b, d); after(); };
 }

@@ -1,4 +1,4 @@
-// Newest version first, saved copy when offline. The Google Sheet is never intercepted.
+// Newest version first, saved copy when offline.
 const CACHE = 'madina-quiz-v1';
 const FILES = ['./', 'style.css', 'words.js', 'app.js', 'words.csv', 'manifest.webmanifest', 'icon-192.png',
   'fonts/noto-naskh-arabic-arabic-400-normal.woff2', 'fonts/noto-naskh-arabic-arabic-700-normal.woff2',

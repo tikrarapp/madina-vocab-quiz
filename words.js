@@ -1,4 +1,4 @@
-// Turns the Google Sheet (CSV) into the word list, and keeps flags attached when words are corrected.
+// Turns words.csv into the word list, and keeps flags attached when words are corrected.
 (function (root) {
   const AR = /[\u0600-\u06FF]/;
   const clean = s => (s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -41,7 +41,7 @@
     return out;
   }
 
-  // Find the current entry for a saved flag, even after a correction in the sheet
+  // Find the current entry for a saved flag, even after a correction to the word list
   function findWord(data, f) {
     const l = letters(f.ar), en = f.en.toLowerCase();
     const same = d => d.en.toLowerCase() === en;
